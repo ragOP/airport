@@ -426,7 +426,7 @@ export default function Chatbot() {
 
         {/* CTA now dynamically receives DNI number.
             NOTE: CallToActiondq already reads mksite/mkcampaign from URL,
-            but we pass them too for clarity. */}
+            but we pass them too for clarity */}
         {finalMessage && (
           <CallToActiondq
             siteId={PAGE_SITE_ID}
