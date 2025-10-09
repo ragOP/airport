@@ -6,6 +6,7 @@ import tick from "../src/assets/tick2.png";
 import deliver from "../src/assets/delivered.svg";
 import { EllipsisVertical, Paperclip, Phone, SendHorizontalIcon } from "lucide-react";
 import CallToActiondq from "./components/CallToActiondq";
+import DniDebugPanel from "./components/DniDebugPanel";
 
 // --- STATICS (requested) — these MUST be visible in the URL ---
 const PAGE_SITE_ID = "1723";
@@ -426,15 +427,16 @@ export default function Chatbot() {
 
         {/* CTA now dynamically receives DNI number.
             NOTE: CallToActiondq already reads mksite/mkcampaign from URL,
-            but we pass them too for clarity */}
+            but we pass them too for clarity. */}
         {finalMessage && (
           <CallToActiondq
             siteId={PAGE_SITE_ID}
             campaignId={PAGE_CAMPAIGN_ID}
             finalMessage={finalMessage}
           />
+          
         )}
-
+{finalMessage && <DniDebugPanel logs={typeof window !== "undefined" ? window.__dniLogs : []} />}
         <div ref={messagesEndRef} />
       </div>
     </div>
