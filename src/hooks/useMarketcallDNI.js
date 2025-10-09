@@ -116,8 +116,8 @@ async function safeRequestDNI({ site, campaign, selectorList, mask, subid, subid
   }
 
   try {
-    window.mcc("init", { site, serviceBaseUrl });
-    log("mcc init", { site, serviceBaseUrl });
+    // window.mcc("init", { site, serviceBaseUrl });
+    // log("mcc init", { site, serviceBaseUrl });
 
     window.mcc("requestTrackingNumber", {
       campaign,
