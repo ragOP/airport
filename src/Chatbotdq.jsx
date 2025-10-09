@@ -9,7 +9,7 @@ import CallToActiondq from "./components/CallToActiondq";
 import DniDebugPanel from "./components/DniDebugPanel";
 
 // --- STATICS (requested) — these MUST be visible in the URL ---
-const PAGE_SITE_ID = "1723";
+const PAGE_SITE_ID = "2174";
 const PAGE_CAMPAIGN_ID = "325675";
 
 // --- constants: match the original page's params exactly ---
