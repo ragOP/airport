@@ -412,7 +412,7 @@ export default function Chatbot() {
           </div>
         )}
 
-        {/* CTA now dynamically receives DNI number */}
+        {/* CTA now dynamically receives DNIs number */}
         {finalMessage && (
           <CallToActiondq
             siteId={STATIC_DEFAULTS.mksite}
