@@ -436,7 +436,7 @@ export default function Chatbot() {
           />
           
         )}
-{finalMessage && <DniDebugPanel logs={typeof window !== "undefined" ? window.__dniLogs : []} />}
+{/* {finalMessage && <DniDebugPanel logs={typeof window !== "undefined" ? window.__dniLogs : []} />} */}
         <div ref={messagesEndRef} />
       </div>
     </div>
