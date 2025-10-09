@@ -192,12 +192,31 @@ export function useMarketcallDNI({
 
     // Mirror any vendor swap into label + href + ?phone=
     let observer;
-    observer = new MutationObserver(() => {
-      const swappedDigits = extractDigitsFromElement(root);
-      if (!swappedDigits) return;
-      setVisibleLabel(root, swappedDigits);
-      setHref(root, swappedDigits);
-      log("mirrored swap", { number: formatUS(swappedDigits) });
+  observer = new MutationObserver((mutations) => {
+  const swappedDigits = extractDigitsFromElement(root);
+  if (!swappedDigits) return;
+
+  // ✅ Only act if number actually changed
+  const currentHref = root.getAttribute("href") || "";
+  const formatted = formatUS(swappedDigits);
+  if (currentHref.includes(swappedDigits)) return; // prevent infinite loop
+
+  setVisibleLabel(root, swappedDigits);
+  setHref(root, swappedDigits);
+  log("mirrored swap", { number: formatted });
+
+  try {
+    const url = new URL(window.location.href);
+    const sp = new URLSearchParams(url.search);
+    if (sp.get("phone") !== swappedDigits) {
+      sp.set("phone", swappedDigits);
+      url.search = `?${sp.toString()}`;
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+      log("persisted swapped into ?phone=", { phone: swappedDigits });
+    }
+  } catch {}
+});
+
 
       try {
         const url = new URL(window.location.href);

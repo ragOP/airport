@@ -88,12 +88,19 @@ export default function CallToActiondq({
         whileTap={{ scale: 0.96 }}
       >
         {/* raw span outside React updates */}
-        <span
-          ref={ref}
-          className="dni-number"
-          data-phone-text
-          dangerouslySetInnerHTML={{ __html: baseDisplay }}
-        />
+       <span
+  ref={(el) => {
+    if (!el) return;
+    // Write fallback once
+    if (!el.dataset.bound) {
+      el.dataset.bound = "true";
+      el.textContent = baseDisplay || paramPhone;
+    }
+  }}
+  className="dni-number"
+  data-phone-text
+/>
+
       </motion.a>
 
       <motion.p
