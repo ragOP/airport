@@ -101,7 +101,7 @@ const CallToActiondq = ({
         animate={{ opacity: 1 }}
         transition={{ delay: 0.4, duration: 0.8 }}
       >
-        High call volume- your agent can hold your spot for only{" "}
+        High call volume: your agent can hold your spot for only{" "}
         <span className="font-bold">3 minutes</span>.
       </motion.p>
 
