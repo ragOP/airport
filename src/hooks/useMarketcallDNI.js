@@ -15,7 +15,7 @@ function formatUS(phoneDigits) {
 }
 
 /**
- * Auto-DNI hook (NO env usage):
+ * Auto-DNI hook (NO env usage)
  * - Reads site/campaign from URL, then props (static).
  * - Shows a visible fallback number instantly.
  * - Only loads Marketcall if site+campaign are defined.
