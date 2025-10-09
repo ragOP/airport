@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { useMarketcallDNI } from "../hooks/useMarketcallDNI";
 
 // ---- NO ENV — STATIC DEFAULTS ONLY ----
-const DEFAULT_FALLBACK = "+18333668513"; // static fallback number
+const DEFAULT_FALLBACK = "+18333668513"; // static fallback numbers
 
 // small helpers
 const qp = (k, d = "") =>
