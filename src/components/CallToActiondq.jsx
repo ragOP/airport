@@ -90,9 +90,20 @@ const CallToActiondq = ({
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.96 }}
       >
-        <span className="dni-number" data-phone-text ref={numberRef}>
-          {baseDisplay}
-        </span>
+       <span
+  className="dni-number"
+  data-phone-text
+  ref={(el) => {
+    if (!el) return;
+    // paint only once (first render)
+    if (!el.dataset.initiated) {
+      el.dataset.initiated = "true";
+      el.textContent = baseDisplay || paramPhone;
+    }
+  }}
+  suppressHydrationWarning
+/>
+
       </motion.a>
 
       <motion.p
