@@ -1,11 +1,7 @@
 // src/hooks/useMarketcallDNI.js
 import { useEffect } from "react";
 
-function qp(name, def = "") {
-  if (typeof window === "undefined") return def;
-  const v = new URLSearchParams(window.location.search).get(name);
-  return v ?? def;
-}
+const digitsOnly = (p) => (p || "").replace(/\D/g, "");
 
 function formatUS(phoneDigits) {
   const d = (phoneDigits || "").replace(/\D/g, "");
@@ -14,115 +10,199 @@ function formatUS(phoneDigits) {
   return phoneDigits;
 }
 
-/**
- * Auto-DNI hook (NO env usage)
- * - Reads site/campaign from URL, then props (static).
- * - Shows a visible fallback number instantly.
- * - Only loads Marketcall if site+campaign are defined.
- * - Mirrors swapped tel: to the visible label.
- * - Also writes the `phone` query param if it was blank.
- */
-export function useMarketcallDNI({
-  selector,                               // e.g. '#ctaTel'
-  fallbackPhone = "+18662278549",         // STATIC default (can be overridden by prop)
-  siteId,                                 // STATIC prop
-  campaignId,                             // STATIC prop
-  mask = "(xxx) xxx-xxxx",
-  serviceBaseUrl = "//www.marketcall.com",
-} = {}) {
-  useEffect(() => {
-    if (typeof window === "undefined" || !selector) return;
+function qp(name, def = "") {
+  if (typeof window === "undefined") return def;
+  const v = new URLSearchParams(window.location.search).get(name);
+  return v ?? def;
+}
 
-    // ---- Resolve identifiers (URL -> props) ----
-    const site = qp("mksite") || siteId || "";
-    const campaign = qp("mkcampaign") || campaignId || "";
+function extractDigitsFromElement(el) {
+  if (!el) return "";
+  // 1) from href=tel:xxxxx
+  const href = el.getAttribute?.("href") || "";
+  if (href.startsWith("tel:")) return href.replace(/^tel:/, "").replace(/\D/g, "");
 
-    // Tracking meta
-    const subid  = qp("subid", "");
-    const subid1 = qp("subid1", qp("homeowner", ""));
-    const subid2 = qp("subid2", qp("insured", ""));
-    const subid3 = qp("subid3", qp("insurance_carrier", ""));
+  // 2) look for an inner a[href^="tel:"] child
+  const innerA = el.querySelector?.('a[href^="tel:"]');
+  if (innerA) return (innerA.getAttribute("href") || "").replace(/^tel:/, "").replace(/\D/g, "");
 
-    // ---- Paint fallback immediately (so label is never blank) ----
-    const el = document.querySelector(selector);
-    if (el) {
-      const raw    = qp("phone", fallbackPhone);
-      const rawOrFallback = raw || fallbackPhone;
-      const digits = (rawOrFallback || "").replace(/\D/g, "");
-      const href   =
-        digits.length === 11 && digits.startsWith("1")
-          ? `tel:+${digits}`
-          : `tel:${digits}`;
-      el.setAttribute("href", href);
+  // 3) fallback from visible text (common if vendor sets innerText only)
+  const node = el.querySelector?.("[data-phone-text], .dni-number") || el;
+  const text = node.textContent || "";
+  const justDigits = text.replace(/\D/g, "");
+  if (justDigits.length >= 10) return justDigits;
 
-      const display = formatUS(digits);
-      const numberNode =
-        el.querySelector("[data-phone-text]") || el.querySelector(".dni-number");
-      if (numberNode) numberNode.textContent = display || rawOrFallback;
-      if (!numberNode && !el.querySelector("*")) el.textContent = display || rawOrFallback;
-    }
+  return "";
+}
 
-    // Keep the URL's ?phone= populated if it was empty
-    const ensurePhoneParam = () => {
-      const url = new URL(window.location.href);
-      const sp = new URLSearchParams(url.search);
-      const cur = sp.get("phone");
-      if (!cur || !cur.trim()) {
-        sp.set("phone", fallbackPhone);
-        url.search = `?${sp.toString()}`;
-        window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
-      }
-    };
-    ensurePhoneParam();
+function setVisibleLabel(el, digits) {
+  if (!el) return;
+  const display = formatUS(digits);
+  const numberNode = el.querySelector?.("[data-phone-text]") || el.querySelector?.(".dni-number");
+  if (numberNode) numberNode.textContent = display || digits;
+  else if (!el.querySelector?.("*")) el.textContent = display || digits;
+}
 
-    // Mirror href -> visible label when Marketcall swaps it
-    let observer;
-    if (el) {
-      observer = new MutationObserver(() => {
-        const href = el.getAttribute("href") || "";
-        if (href.startsWith("tel:")) {
-          const digits = href.replace(/^tel:/, "").replace(/\D/g, "");
-          const display = formatUS(digits);
-          const numberNode =
-            el.querySelector("[data-phone-text]") || el.querySelector(".dni-number");
-          if (numberNode) numberNode.textContent = display || digits;
-          if (!numberNode && !el.querySelector("*")) el.textContent = display || digits;
-        }
-      });
-      observer.observe(el, { attributes: true, attributeFilter: ["href"] });
-    }
+async function waitForScriptReady(maxMs = 6000) {
+  const start = Date.now();
+  // wait until window.mcc is a function
+  while (Date.now() - start < maxMs) {
+    if (typeof window !== "undefined" && typeof window.mcc === "function") return true;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return false;
+}
 
-    // ---- If site/campaign missing, stop after showing fallback (no errors) ----
-    if (!site || !campaign) {
-      console.warn("[useMarketcallDNI] Missing site/campaign (URL/props). Fallback only.");
-      return () => observer && observer.disconnect();
-    }
-
-    // ---- Official Marketcall loader (id='mcc') ----
-    if (typeof window.mcc !== "function") {
-      (function (w, d, s, o, f, js, fjs) {
-        w[o] = w[o] || function () { (w[o].q = w[o].q || []).push(arguments); };
-        js = d.createElement(s); fjs = d.getElementsByTagName(s)[0];
-        js.id = o; js.src = 'https://marketcall.com/js/mc-calltracking.js'; js.async = 1;
-        fjs.parentNode.insertBefore(js, fjs);
-      })(window, document, 'script', 'mcc');
-    }
-
+async function requestDNI({ site, campaign, selectorList, mask, subid, subid1, subid2, subid3, serviceBaseUrl }) {
+  let attempts = 0;
+  const maxAttempts = 5;
+  while (attempts < maxAttempts) {
+    attempts++;
     try {
+      if (typeof window.mcc !== "function") {
+        // inject once
+        (function (w, d, s, o, f, js, fjs) {
+          w[o] = w[o] || function () { (w[o].q = w[o].q || []).push(arguments); };
+          js = d.createElement(s); fjs = d.getElementsByTagName(s)[0];
+          js.id = o; js.src = 'https://marketcall.com/js/mc-calltracking.js'; js.async = 1;
+          fjs.parentNode.insertBefore(js, fjs);
+        })(window, document, 'script', 'mcc');
+      }
+
+      const ok = await waitForScriptReady(6000);
+      if (!ok) throw new Error("mcc not ready");
+
       window.mcc("init", { site, serviceBaseUrl });
       window.mcc("requestTrackingNumber", {
         campaign,
-        selector: [{ type: "dom", value: selector }],
+        selector: selectorList.map((sel) => ({ type: "dom", value: sel })),
         mask,
         subid,
         subid1,
         subid2,
         subid3,
       });
+
+      console.log("[useMarketcallDNI] mcc request dispatched", { site, campaign, selectorList });
+      return true;
     } catch (e) {
-      console.warn("[useMarketcallDNI] Marketcall queue/init failed:", e);
+      console.warn(`[useMarketcallDNI] Retry ${attempts}/${maxAttempts} ->`, e?.message || e);
+      await new Promise((r) => setTimeout(r, 500 * attempts)); // backoff
+    }
+  }
+  return false;
+}
+
+/**
+ * Robust Marketcall DNI hook
+ * - No envs; uses URL first, then props (static)
+ * - Broad selectors: we pass both the anchor and its inner span to Marketcall
+ * - Mirrors *any* DOM change (href, child text, replacement) back to your visible label
+ * - Retries if the script isn't ready
+ */
+export function useMarketcallDNI({
+  selector,                 // main selector for your clickable element (e.g., '#ctaTel')
+  fallbackPhone = "+18333668513",
+  siteId,                   // e.g., "1723"
+  campaignId,               // e.g., "325675"
+  mask = "(xxx) xxx-xxxx",
+  serviceBaseUrl = "//www.marketcall.com",
+} = {}) {
+  useEffect(() => {
+    if (typeof window === "undefined" || !selector) return;
+
+    // Resolve IDs
+    const site = qp("mksite") || siteId || "";
+    const campaign = qp("mkcampaign") || campaignId || "";
+
+    // Tracking metas
+    const subid  = qp("subid", "");
+    const subid1 = qp("subid1", qp("homeowner", ""));
+    const subid2 = qp("subid2", qp("insured", ""));
+    const subid3 = qp("subid3", qp("insurance_carrier", ""));
+
+    // Seed the element with fallback tel + label immediately
+    const root = document.querySelector(selector);
+    if (root) {
+      const phoneParam = qp("phone", fallbackPhone) || fallbackPhone;
+      const digits = digitsOnly(phoneParam);
+      const href = digits.length === 11 && digits.startsWith("1") ? `tel:+${digits}` : `tel:${digits}`;
+      root.setAttribute("href", href);
+      setVisibleLabel(root, digits);
     }
 
-    return () => observer && observer.disconnect();
+    // Ensure ?phone= is set (optional, keeps URL populated)
+    (() => {
+      const url = new URL(window.location.href);
+      const sp = new URLSearchParams(url.search);
+      if (!sp.get("phone")) {
+        sp.set("phone", fallbackPhone);
+        url.search = `?${sp.toString()}`;
+        window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+      }
+    })();
+
+    // Observe *any* DOM change under the root (href OR children)
+    let observer;
+    if (root) {
+      observer = new MutationObserver(() => {
+        const swappedDigits = extractDigitsFromElement(root);
+        if (swappedDigits) {
+          setVisibleLabel(root, swappedDigits);
+          // also normalize href to the swapped number if provider only changed text
+          const wantHref = swappedDigits.startsWith("1") && swappedDigits.length === 11
+            ? `tel:+${swappedDigits}` : `tel:${swappedDigits}`;
+          if (root.getAttribute("href") !== wantHref) {
+            root.setAttribute("href", wantHref);
+          }
+          // Debug:
+          console.log("[useMarketcallDNI] mirrored swap ->", formatUS(swappedDigits));
+        }
+      });
+      observer.observe(root, {
+        attributes: true,
+        attributeFilter: ["href"],
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    }
+
+    // If site/campaign missing, stop after painting fallback
+    if (!site || !campaign) {
+      console.warn("[useMarketcallDNI] Missing site/campaign. Fallback only.");
+      return () => observer && observer.disconnect();
+    }
+
+    // Broaden the selector list: root + common inner target
+    const selectorList = [selector, `${selector} .dni-number`, `${selector} [data-phone-text]`];
+
+    // Kick off Marketcall (with retries)
+    requestDNI({
+      site,
+      campaign,
+      selectorList,
+      mask,
+      subid,
+      subid1,
+      subid2,
+      subid3,
+      serviceBaseUrl,
+    });
+
+    // Safety net polling for a few seconds (covers vendors that mutate after a delay)
+    let ticks = 0;
+    const poll = setInterval(() => {
+      ticks++;
+      if (!root) return;
+      const swapped = extractDigitsFromElement(root);
+      if (swapped) setVisibleLabel(root, swapped);
+      if (ticks > 40) clearInterval(poll); // ~20s max
+    }, 500);
+
+    return () => {
+      observer && observer.disconnect();
+      clearInterval(poll);
+    };
   }, [selector, fallbackPhone, siteId, campaignId, mask, serviceBaseUrl]);
 }
