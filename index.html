@@ -1,3 +1,17 @@
+<?php
+// ---------- Safe defaults for PHP macros (prevents undefined-index notices) ----------
+$macros = $macros ?? [];
+$mkSite      = isset($macros['mksite']) ? $macros['mksite'] : '';
+$mkCampaign  = isset($macros['mkcampaign']) ? $macros['mkcampaign'] : '';
+$subid       = isset($macros['subid']) ? $macros['subid'] : '';
+$homeowner   = isset($macros['homeowner_answer']) ? $macros['homeowner_answer'] : '';
+$insured     = isset($macros['insured_answer']) ? $macros['insured_answer'] : '';
+$subid3      = isset($macros['subid3']) ? $macros['subid3'] : '';
+
+// If mksite comes as a numeric ID from Marketcall, we can pass it as a number.
+// Otherwise, pass as string via json_encode. We'll detect numeric safely:
+$mkSiteJs = is_numeric($mkSite) ? $mkSite : json_encode($mkSite, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+?>
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -11,9 +25,9 @@
       (function(w, d, s, l, i) {
         w[l] = w[l] || [];
         w[l].push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
-        var f = d.getElementsByTagName(s)[0],
-          j = d.createElement(s),
-          dl = l !== 'dataLayer' ? '&l=' + l : '';
+        var f = d.getElementsByTagName(s)[0];
+        var j = d.createElement(s);
+        var dl = l !== 'dataLayer' ? '&l=' + l : '';
         j.async = true;
         j.src = 'https://www.googletagmanager.com/gtm.js?id=' + i + dl;
         f.parentNode.insertBefore(j, f);
@@ -24,97 +38,90 @@
     <!-- Start of Marketcall Code -->
     <script>
       (function(w, d, s, o, f, js, fjs) {
-        w[o] = w[o] || function() {
-          (w[o].q = w[o].q || []).push(arguments);
-        };
+        w[o] = w[o] || function() { (w[o].q = w[o].q || []).push(arguments); };
         js = d.createElement(s);
         fjs = d.getElementsByTagName(s)[0];
         js.id = o;
         js.src = f;
-        js.async = 1;
+        js.async = true;
         fjs.parentNode.insertBefore(js, fjs);
       })(window, document, 'script', 'mcc', 'https://marketcall.com/js/mc-calltracking.js');
 
+      // Initialize with safe values
+      // If $mkSite is numeric, we used it as a number; if string, it's already JSON-encoded above.
       mcc('init', {
-        site: <?php echo $macros['mksite']; ?>,
+        site: <?php echo $mkSiteJs; ?>,
         serviceBaseUrl: '//www.marketcall.com'
       });
 
       mcc('requestTrackingNumber', {
-        campaign: "<?php echo $macros['mkcampaign']; ?>",
+        campaign: <?php echo json_encode($mkCampaign, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>,
         selector: [
-          {
-            type: "dom",
-            value: "a[href^='tel:']"
-          }
+          { type: "dom", value: "a[href^='tel:']" }
         ],
         mask: "(xxx) xxx-xxxx",
-        subid: "<?php echo $macros['subid']; ?>",
-        subid1: "<?php echo $macros['homeowner_answer']; ?>",
-        subid2: "<?php echo $macros['insured_answer']; ?>",
-        subid3: "<?php echo $macros['subid3']; ?>"
+        subid:  <?php echo json_encode($subid, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>,
+        subid1: <?php echo json_encode($homeowner, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>,
+        subid2: <?php echo json_encode($insured, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>,
+        subid3: <?php echo json_encode($subid3, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>
       });
     </script>
     <!-- End Marketcall Code -->
 
     <!-- TikTok Pixel Code Start -->
     <script>
-      !function(w, d, t) {
+      (function(w, d, t) {
         w.TiktokAnalyticsObject = t;
         var ttq = w[t] = w[t] || [];
         ttq.methods = [
-          "page", "track", "identify", "instances", "debug", "on", "off", "once",
-          "ready", "alias", "group", "enableCookie", "disableCookie", "holdConsent",
-          "revokeConsent", "grantConsent"
+          "page","track","identify","instances","debug","on","off","once",
+          "ready","alias","group","enableCookie","disableCookie","holdConsent",
+          "revokeConsent","grantConsent"
         ];
-        ttq.setAndDefer = function(t, e) {
-          t[e] = function() {
-            t.push([e].concat(Array.prototype.slice.call(arguments, 0)));
-          };
+        ttq.setAndDefer = function(obj, method) {
+          obj[method] = function() { obj.push([method].concat([].slice.call(arguments, 0))); };
         };
-        for (var i = 0; i < ttq.methods.length; i++) {
-          ttq.setAndDefer(ttq, ttq.methods[i]);
-        }
-        ttq.instance = function(t) {
-          var e = ttq._i[t] || [];
-          for (var n = 0; n < ttq.methods.length; n++) {
-            ttq.setAndDefer(e, ttq.methods[n]);
-          }
-          return e;
+        for (var i = 0; i < ttq.methods.length; i++) ttq.setAndDefer(ttq, ttq.methods[i]);
+        ttq.instance = function(id) {
+          var inst = ttq._i[id] || [];
+          for (var n = 0; n < ttq.methods.length; n++) ttq.setAndDefer(inst, ttq.methods[n]);
+          return inst;
         };
-        ttq.load = function(e, n) {
-          var r = "https://analytics.tiktok.com/i18n/pixel/events.js";
-          var o = n && n.partner;
+        ttq.load = function(id, opts) {
+          var src = "https://analytics.tiktok.com/i18n/pixel/events.js";
           ttq._i = ttq._i || {};
-          ttq._i[e] = [];
-          ttq._i[e]._u = r;
+          ttq._i[id] = [];
+          ttq._i[id]._u = src;
           ttq._t = ttq._t || {};
-          ttq._t[e] = +new Date();
+          ttq._t[id] = +new Date();
           ttq._o = ttq._o || {};
-          ttq._o[e] = n || {};
-          n = document.createElement("script");
-          n.type = "text/javascript";
-          n.async = true;
-          n.src = r + "?sdkid=" + e + "&lib=" + t;
-          e = document.getElementsByTagName("script")[0];
-          e.parentNode.insertBefore(n, e);
+          ttq._o[id] = opts || {};
+          var s = d.createElement("script");
+          s.type = "text/javascript";
+          s.async = true;
+          s.src = src + "?sdkid=" + id + "&lib=" + t;
+          var e = d.getElementsByTagName("script")[0];
+          e.parentNode.insertBefore(s, e);
         };
         ttq.load('D3J6N7BC77U2R2QSUHFG');
         ttq.page();
-      }(window, document, 'ttq');
+      })(window, document, 'ttq');
     </script>
     <!-- TikTok Pixel Code End -->
-
   </head>
+
   <body>
     <!-- Google Tag Manager (noscript) -->
     <noscript>
-      <iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MZN2GDS9"
-        height="0" width="0" style="display:none;visibility:hidden"></iframe>
+      <iframe
+        src="https://www.googletagmanager.com/ns.html?id=GTM-MZN2GDS9"
+        height="0" width="0" style="display:none;visibility:hidden">
+      </iframe>
     </noscript>
     <!-- End Google Tag Manager (noscript) -->
 
     <div id="root"></div>
+    <!-- Vite entry (ensure /src/main.jsx exists and mounts to #root) -->
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
