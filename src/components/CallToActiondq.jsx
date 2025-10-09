@@ -3,13 +3,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useMarketcallDNI } from "../hooks/useMarketcallDNI";
 
-// ---- NO ENV — STATIC DEFAULTS ONLY ----
-const DEFAULT_FALLBACK = "+18333668513"; // static fallback number
+// ---- STATIC DEFAULT ----
+const DEFAULT_FALLBACK = "+18333668513";
 
-// small helpers
+// helpers
 const qp = (k, d = "") =>
   typeof window === "undefined" ? d : new URLSearchParams(window.location.search).get(k) ?? d;
-
 const digitsOnly = (p) => (p || "").replace(/\D/g, "");
 const formatUS = (d) => {
   if (d.length === 11 && d.startsWith("1")) return `(${d.slice(1, 4)}) ${d.slice(4, 7)}-${d.slice(7, 11)}`;
@@ -17,50 +16,47 @@ const formatUS = (d) => {
   return d;
 };
 
-const CallToActiondq = ({
+export default function CallToActiondq({
   finalMessage,
-  siteId = "2174",        // static default (can be overridden by prop)
-  campaignId = "325675",  // static default (can be overridden by prop)
+  siteId = "2174",
+  campaignId = "325675",
   fallbackPhone = DEFAULT_FALLBACK,
-}) => {
-  const [time, setTime] = useState(180); // 3:00 countdown
-
-  // derive base phone from URL ?phone= or static fallback
+}) {
+  const [time, setTime] = useState(180);
   const paramPhone = useMemo(() => qp("phone", fallbackPhone), [fallbackPhone]);
   const baseDigits = useMemo(() => digitsOnly(paramPhone), [paramPhone]);
   const baseDisplay = useMemo(() => formatUS(baseDigits), [baseDigits]);
-
   const anchorId = "ctaTel";
-  const anchorSelector = `#${anchorId}`;
+  const ref = useRef(null);
 
-  // Initialize DNI and keep the visible label mirrored with tel: changes
+  // --- Initialize Marketcall ---
   useMarketcallDNI({
-    selector: anchorSelector,
+    selector: `#${anchorId}, #${anchorId} .dni-number, #${anchorId} [data-phone-text]`,
     fallbackPhone: paramPhone,
     siteId,
     campaignId,
     mask: "(xxx) xxx-xxxx",
-    serviceBaseUrl: "//www.marketcall.com",
+    serviceBaseUrl: "https://www.marketcall.com",
   });
 
-  // Set the initial on-screen number text
-  const numberRef = useRef(null);
+  // --- write fallback only once ---
   useEffect(() => {
-    if (numberRef.current) numberRef.current.textContent = baseDisplay || paramPhone;
+    const el = ref.current;
+    if (el && !el.dataset.initialized) {
+      el.dataset.initialized = "true";
+      el.textContent = baseDisplay || paramPhone;
+    }
   }, [baseDisplay, paramPhone]);
 
-  // Start countdown when the final message appears; run once
+  // --- countdown ---
   useEffect(() => {
     if (!finalMessage) return;
-    setTime(180); // reset to full 3:00 whenever finalMessage is toggled on
-    const t = setInterval(() => {
-      setTime((s) => (s > 0 ? s - 1 : 0));
-    }, 1000);
+    setTime(180);
+    const t = setInterval(() => setTime((s) => (s > 0 ? s - 1 : 0)), 1000);
     return () => clearInterval(t);
   }, [finalMessage]);
 
   const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-
   const initialHref =
     baseDigits.length === 11 && baseDigits.startsWith("1") ? `tel:+${baseDigits}` : `tel:${baseDigits}`;
 
@@ -82,6 +78,7 @@ const CallToActiondq = ({
         </p>
       </motion.div>
 
+      {/* ---- CALL BUTTON ---- */}
       <motion.a
         id={anchorId}
         href={initialHref}
@@ -90,20 +87,13 @@ const CallToActiondq = ({
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.96 }}
       >
-       <span
-  className="dni-number"
-  data-phone-text
-  ref={(el) => {
-    if (!el) return;
-    // paint only once (first render)
-    if (!el.dataset.initiated) {
-      el.dataset.initiated = "true";
-      el.textContent = baseDisplay || paramPhone;
-    }
-  }}
-  suppressHydrationWarning
-/>
-
+        {/* raw span outside React updates */}
+        <span
+          ref={ref}
+          className="dni-number"
+          data-phone-text
+          dangerouslySetInnerHTML={{ __html: baseDisplay }}
+        />
       </motion.a>
 
       <motion.p
@@ -112,7 +102,7 @@ const CallToActiondq = ({
         animate={{ opacity: 1 }}
         transition={{ delay: 0.4, duration: 0.8 }}
       >
-        High call volume- your agent can hold your spot for only{" "}
+        High call volume — your agent can hold your spot for only{" "}
         <span className="font-bold">3 minutes</span>.
       </motion.p>
 
@@ -125,6 +115,4 @@ const CallToActiondq = ({
       </motion.p>
     </motion.div>
   );
-};
-
-export default CallToActiondq;
+}
