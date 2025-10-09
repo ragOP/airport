@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useMarketcallDNI } from "../hooks/useMarketcallDNI";
 
-// ---- STATIC DEFAULT ----
 const DEFAULT_FALLBACK = "+18333668513";
 
 // helpers
@@ -23,32 +22,45 @@ export default function CallToActiondq({
   fallbackPhone = DEFAULT_FALLBACK,
 }) {
   const [time, setTime] = useState(180);
-  const paramPhone = useMemo(() => qp("phone", fallbackPhone), [fallbackPhone]);
-  const baseDigits = useMemo(() => digitsOnly(paramPhone), [paramPhone]);
-  const baseDisplay = useMemo(() => formatUS(baseDigits), [baseDigits]);
+  const [visibleNumber, setVisibleNumber] = useState(formatUS(digitsOnly(qp("phone", fallbackPhone))));
   const anchorId = "ctaTel";
-  const ref = useRef(null);
+  const spanRef = useRef(null);
 
-  // --- Initialize Marketcall ---
+  // === Call DNI hook (non-blocking) ===
   useMarketcallDNI({
     selector: `#${anchorId}, #${anchorId} .dni-number, #${anchorId} [data-phone-text]`,
-    fallbackPhone: paramPhone,
+    fallbackPhone,
     siteId,
     campaignId,
     mask: "(xxx) xxx-xxxx",
     serviceBaseUrl: "https://www.marketcall.com",
   });
 
-  // --- write fallback only once ---
+  // === Guaranteed fallback visible immediately ===
   useEffect(() => {
-    const el = ref.current;
-    if (el && !el.dataset.initialized) {
-      el.dataset.initialized = "true";
-      el.textContent = baseDisplay || paramPhone;
-    }
-  }, [baseDisplay, paramPhone]);
+    const el = spanRef.current;
+    if (el) el.textContent = visibleNumber;
+  }, [visibleNumber]);
 
-  // --- countdown ---
+  // === Slow network retry watcher ===
+  useEffect(() => {
+    if (!finalMessage) return;
+    // Check every 2s if Marketcall injected number; retry up to 20s
+    let tries = 0;
+    const interval = setInterval(() => {
+      tries++;
+      const el = document.querySelector(`#${anchorId} [data-phone-text]`);
+      const digits = el?.textContent?.replace(/\D/g, "");
+      if (digits && digits.length >= 10 && digits !== digitsOnly(fallbackPhone)) {
+        setVisibleNumber(formatUS(digits));
+        clearInterval(interval);
+      }
+      if (tries > 10) clearInterval(interval); // stop after 20s
+    }, 2000);
+    return () => clearInterval(interval);
+  }, [finalMessage, fallbackPhone]);
+
+  // === Countdown ===
   useEffect(() => {
     if (!finalMessage) return;
     setTime(180);
@@ -57,8 +69,8 @@ export default function CallToActiondq({
   }, [finalMessage]);
 
   const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  const initialHref =
-    baseDigits.length === 11 && baseDigits.startsWith("1") ? `tel:+${baseDigits}` : `tel:${baseDigits}`;
+  const digits = digitsOnly(visibleNumber);
+  const href = digits.startsWith("1") ? `tel:+${digits}` : `tel:${digits}`;
 
   return (
     <motion.div
@@ -78,29 +90,17 @@ export default function CallToActiondq({
         </p>
       </motion.div>
 
-      {/* ---- CALL BUTTON ---- */}
       <motion.a
         id={anchorId}
-        href={initialHref}
+        href={href}
         className="mt-4 bg-green-500 text-white text-lg font-bold py-3 px-6 rounded-md w-full max-w-md text-center transition hover:bg-green-600 relative"
         style={{ height: "120%", fontSize: "140%" }}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.96 }}
       >
-        {/* raw span outside React updates */}
-       <span
-  ref={(el) => {
-    if (!el) return;
-    // Write fallback once
-    if (!el.dataset.bound) {
-      el.dataset.bound = "true";
-      el.textContent = baseDisplay || paramPhone;
-    }
-  }}
-  className="dni-number"
-  data-phone-text
-/>
-
+        <span ref={spanRef} className="dni-number" data-phone-text>
+          {visibleNumber}
+        </span>
       </motion.a>
 
       <motion.p
