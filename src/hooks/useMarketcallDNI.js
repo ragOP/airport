@@ -104,7 +104,7 @@ const usedFlights = new Set();
 async function safeRequestDNI({ site, campaign, selectorList, mask, subid, subid1, subid2, subid3, serviceBaseUrl }) {
   const key = keyForFlight(site, campaign, selectorList);
   if (usedFlights.has(key)) {
-    console.log("[useMarketcallDNI] Skip duplicate DNI reques:", key);
+    console.log("[useMarketcallDNI] Skip duplicate DNI request:", key);
     return true;
   }
 
