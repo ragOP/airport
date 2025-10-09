@@ -3,45 +3,61 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useMarketcallDNI } from "../hooks/useMarketcallDNI";
 
+// ---- NO ENV — STATIC DEFAULTS ONLY ----
+const DEFAULT_FALLBACK = "+18333668513"; // static fallback number
+
+// small helpers
 const qp = (k, d = "") =>
   typeof window === "undefined" ? d : new URLSearchParams(window.location.search).get(k) ?? d;
 
 const digitsOnly = (p) => (p || "").replace(/\D/g, "");
 const formatUS = (d) => {
-  if (d.length === 11 && d.startsWith("1")) return `(${d.slice(1,4)}) ${d.slice(4,7)}-${d.slice(7,11)}`;
-  if (d.length === 10) return `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6,10)}`;
+  if (d.length === 11 && d.startsWith("1")) return `(${d.slice(1, 4)}) ${d.slice(4, 7)}-${d.slice(7, 11)}`;
+  if (d.length === 10) return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 10)}`;
   return d;
 };
 
-const DEFAULT_FALLBACK = import.meta?.env?.VITE_DEFAULT_PHONE || "+18662278549";
+const CallToActiondq = ({
+  finalMessage,
+  siteId = "1723",        // static default (can be overridden by prop)
+  campaignId = "325675",  // static default (can be overridden by prop)
+  fallbackPhone = DEFAULT_FALLBACK,
+}) => {
+  const [time, setTime] = useState(180); // 3:00 countdown
 
-const CallToActiondq = ({ finalMessage, siteId, campaignId }) => {
-  const [time, setTime] = useState(180);
-
-  const paramPhone  = useMemo(() => qp("phone", DEFAULT_FALLBACK), []);
-  const baseDigits  = useMemo(() => digitsOnly(paramPhone), [paramPhone]);
+  // derive base phone from URL ?phone= or static fallback
+  const paramPhone = useMemo(() => qp("phone", fallbackPhone), [fallbackPhone]);
+  const baseDigits = useMemo(() => digitsOnly(paramPhone), [paramPhone]);
   const baseDisplay = useMemo(() => formatUS(baseDigits), [baseDigits]);
 
   const anchorId = "ctaTel";
   const anchorSelector = `#${anchorId}`;
 
-  // DNI (uses URL -> props -> env order inside the hook)
+  // Initialize DNI and keep the visible label mirrored with tel: changes
   useMarketcallDNI({
     selector: anchorSelector,
     fallbackPhone: paramPhone,
-    siteId,          // optional: you can pass props OR just rely on env
-    campaignId,      // optional
+    siteId,
+    campaignId,
     mask: "(xxx) xxx-xxxx",
+    serviceBaseUrl: "//www.marketcall.com",
   });
 
+  // Set the initial on-screen number text
   const numberRef = useRef(null);
-  useEffect(() => { if (numberRef.current) numberRef.current.textContent = baseDisplay; }, [baseDisplay]);
-
   useEffect(() => {
-    if (!finalMessage || time <= 0) return;
-    const t = setInterval(() => setTime((s) => s - 1), 1000);
+    if (numberRef.current) numberRef.current.textContent = baseDisplay || paramPhone;
+  }, [baseDisplay, paramPhone]);
+
+  // Start countdown when the final message appears; run once
+  useEffect(() => {
+    if (!finalMessage) return;
+    setTime(180); // reset to full 3:00 whenever finalMessage is toggled on
+    const t = setInterval(() => {
+      setTime((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
     return () => clearInterval(t);
-  }, [finalMessage, time]);
+  }, [finalMessage]);
 
   const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
@@ -62,8 +78,7 @@ const CallToActiondq = ({ finalMessage, siteId, campaignId }) => {
         transition={{ delay: 0.2, duration: 0.6 }}
       >
         <p className="font-semibold">
-          Tap on the button below to make a quick call &amp; that's it. You'll be
-          qualified on the call by a licensed agent in minutes 👇
+          Tap the button below to call now — a licensed agent will qualify you in minutes 👇
         </p>
       </motion.div>
 
@@ -86,13 +101,13 @@ const CallToActiondq = ({ finalMessage, siteId, campaignId }) => {
         animate={{ opacity: 1 }}
         transition={{ delay: 0.4, duration: 0.8 }}
       >
-        Due to high call volume, your official agent is waiting for only{" "}
-        <span className="font-bold">3 minutes</span>, then your spot will not be reserved.
+        High call volume: your agent can hold your spot for only{" "}
+        <span className="font-bold">3 minutes</span>.
       </motion.p>
 
       <motion.p
         className="mt-2 text-red-500 font-bold text-lg"
-        animate={{ scale: [1, 1.2, 1] }}
+        animate={{ scale: [1, 1.15, 1] }}
         transition={{ repeat: Infinity, duration: 1.5, ease: "easeInOut" }}
       >
         {formatTime(time)}

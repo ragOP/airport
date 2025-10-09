@@ -15,54 +15,65 @@ function formatUS(phoneDigits) {
 }
 
 /**
- * Auto-DNI hook:
- * - Reads site/campaign from URL, then props, then env.
+ * Auto-DNI hook (NO env usage):
+ * - Reads site/campaign from URL, then props (static).
  * - Shows a visible fallback number instantly.
  * - Only loads Marketcall if site+campaign are defined.
  * - Mirrors swapped tel: to the visible label.
+ * - Also writes the `phone` query param if it was blank.
  */
 export function useMarketcallDNI({
-  selector,                               // e.g. '#ctaTel'  (make sure this matches Marketcall dashboard selector!)
-  fallbackPhone = (import.meta?.env?.VITE_DEFAULT_PHONE || "+18662278549"),
-  siteId,                                 // optional prop fallback
-  campaignId,                             // optional prop fallback
+  selector,                               // e.g. '#ctaTel'
+  fallbackPhone = "+18662278549",         // STATIC default (can be overridden by prop)
+  siteId,                                 // STATIC prop
+  campaignId,                             // STATIC prop
   mask = "(xxx) xxx-xxxx",
   serviceBaseUrl = "//www.marketcall.com",
 } = {}) {
   useEffect(() => {
     if (typeof window === "undefined" || !selector) return;
 
-    // ---- Resolve identifiers (URL -> props -> env) ----
-    const site =
-      qp("mksite") ||
-      siteId ||
-      import.meta?.env?.VITE_MK_SITE ||
-      "";
+    // ---- Resolve identifiers (URL -> props) ----
+    const site = qp("mksite") || siteId || "";
+    const campaign = qp("mkcampaign") || campaignId || "";
 
-    const campaign =
-      qp("mkcampaign") ||
-      campaignId ||
-      import.meta?.env?.VITE_MK_CAMPAIGN ||
-      "";
-
-    // Tracking meta (still read from URL if you’re using them)
+    // Tracking meta
     const subid  = qp("subid", "");
     const subid1 = qp("subid1", qp("homeowner", ""));
     const subid2 = qp("subid2", qp("insured", ""));
     const subid3 = qp("subid3", qp("insurance_carrier", ""));
 
-    // ---- Always paint fallback immediately (so it’s never blank) ----
+    // ---- Paint fallback immediately (so label is never blank) ----
     const el = document.querySelector(selector);
     if (el) {
       const raw    = qp("phone", fallbackPhone);
-      const digits = (raw || "").replace(/\D/g, "");
-      const href   = digits.length === 11 && digits.startsWith("1") ? `tel:+${digits}` : `tel:${digits}`;
+      const rawOrFallback = raw || fallbackPhone;
+      const digits = (rawOrFallback || "").replace(/\D/g, "");
+      const href   =
+        digits.length === 11 && digits.startsWith("1")
+          ? `tel:+${digits}`
+          : `tel:${digits}`;
       el.setAttribute("href", href);
+
       const display = formatUS(digits);
-      const numberNode = el.querySelector("[data-phone-text]") || el.querySelector(".dni-number");
-      if (numberNode) numberNode.textContent = display;
-      if (!numberNode && !el.querySelector("*")) el.textContent = display;
+      const numberNode =
+        el.querySelector("[data-phone-text]") || el.querySelector(".dni-number");
+      if (numberNode) numberNode.textContent = display || rawOrFallback;
+      if (!numberNode && !el.querySelector("*")) el.textContent = display || rawOrFallback;
     }
+
+    // Keep the URL's ?phone= populated if it was empty
+    const ensurePhoneParam = () => {
+      const url = new URL(window.location.href);
+      const sp = new URLSearchParams(url.search);
+      const cur = sp.get("phone");
+      if (!cur || !cur.trim()) {
+        sp.set("phone", fallbackPhone);
+        url.search = `?${sp.toString()}`;
+        window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+      }
+    };
+    ensurePhoneParam();
 
     // Mirror href -> visible label when Marketcall swaps it
     let observer;
@@ -72,9 +83,10 @@ export function useMarketcallDNI({
         if (href.startsWith("tel:")) {
           const digits = href.replace(/^tel:/, "").replace(/\D/g, "");
           const display = formatUS(digits);
-          const numberNode = el.querySelector("[data-phone-text]") || el.querySelector(".dni-number");
-          if (numberNode) numberNode.textContent = display;
-          if (!numberNode && !el.querySelector("*")) el.textContent = display;
+          const numberNode =
+            el.querySelector("[data-phone-text]") || el.querySelector(".dni-number");
+          if (numberNode) numberNode.textContent = display || digits;
+          if (!numberNode && !el.querySelector("*")) el.textContent = display || digits;
         }
       });
       observer.observe(el, { attributes: true, attributeFilter: ["href"] });
@@ -82,7 +94,7 @@ export function useMarketcallDNI({
 
     // ---- If site/campaign missing, stop after showing fallback (no errors) ----
     if (!site || !campaign) {
-      console.warn("[useMarketcallDNI] Missing site/campaign (URL/props/env). Fallback only.");
+      console.warn("[useMarketcallDNI] Missing site/campaign (URL/props). Fallback only.");
       return () => observer && observer.disconnect();
     }
 

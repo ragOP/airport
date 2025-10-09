@@ -31,6 +31,13 @@ const PERSISTED_KEYS = [
 const QUESTION_KEYS = ["insurance_carrier", "insured", "homeowner", "subid1", "subid2", "subid3"];
 const ALL_KEYS = [...PERSISTED_KEYS, ...QUESTION_KEYS];
 
+// ---- STATIC DEFAULTS (no env) ----
+const STATIC_DEFAULTS = {
+  mksite: "1723",
+  mkcampaign: "325675",
+  phone: "+18333668513", // raw can be +1XXXXXXXXXX or 10/11 digits
+};
+
 export default function Chatbot() {
   const [messages, setMessages] = useState([]);
   const [isTyping, setIsTyping] = useState(false);
@@ -50,6 +57,7 @@ export default function Chatbot() {
     const sp = new URLSearchParams(window.location.search);
     const obj = {};
     PERSISTED_KEYS.forEach((k) => (obj[k] = sp.get(k) ?? ""));
+    QUESTION_KEYS.forEach((k) => (obj[k] = sp.get(k) ?? ""));
     return obj;
   });
 
@@ -69,10 +77,8 @@ export default function Chatbot() {
 
     const merged = buildMergedParams(updates);
     const url = new URL(window.location.href);
-
     const sp = new URLSearchParams();
     ALL_KEYS.forEach((k) => sp.set(k, merged[k] ?? ""));
-
     url.search = `?${sp.toString()}`;
     window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
 
@@ -82,6 +88,45 @@ export default function Chatbot() {
     console.table(tableObj);
 
     setBaseParams((prev) => ({ ...prev, ...updates }));
+  };
+
+  // Normalize “blank page URL” by filling in STATIC_DEFAULTS for key params
+  const normalizeInitialParams = () => {
+    if (typeof window === "undefined") return;
+
+    const url = new URL(window.location.href);
+    const sp = new URLSearchParams(url.search);
+
+    const updates = {};
+    // Ensure every key exists
+    ALL_KEYS.forEach((k) => {
+      if (!sp.has(k)) updates[k] = ""; // will be added as empty by default
+    });
+
+    // If specific keys are empty, fill with our STATIC_DEFAULTS
+    const mkSiteVal = sp.get("mksite");
+    const mkCampVal = sp.get("mkcampaign");
+    const phoneVal = sp.get("phone");
+
+    if (!mkSiteVal) updates["mksite"] = STATIC_DEFAULTS.mksite;
+    if (!mkCampVal) updates["mkcampaign"] = STATIC_DEFAULTS.mkcampaign;
+    if (!phoneVal) updates["phone"] = STATIC_DEFAULTS.phone;
+
+    // Also ensure subid1/2/3 reflect current answers if missing
+    if (!sp.get("subid1") && homeownerAnswer) updates["subid1"] = homeownerAnswer;
+    if (!sp.get("subid2") && insuredAnswer) updates["subid2"] = insuredAnswer;
+    if (!sp.get("subid3") && carrierAnswer) updates["subid3"] = carrierAnswer;
+
+    if (Object.keys(updates).length > 0) {
+      replaceQueryParams(updates);
+    } else {
+      // Even if nothing to update, ensure all keys are present
+      const blankAdds = {};
+      ALL_KEYS.forEach((k) => {
+        if (!sp.has(k)) blankAdds[k] = "";
+      });
+      if (Object.keys(blankAdds).length > 0) replaceQueryParams(blankAdds);
+    }
   };
 
   const getFormattedTime = (timeString) =>
@@ -127,9 +172,9 @@ export default function Chatbot() {
     addMessagesWithDelay(initialMessages);
   }, []);
 
-  // normalize URL once so all keys exist from the start
+  // normalize URL once so all keys exist from the start (and fill static defaults)
   useEffect(() => {
-    replaceQueryParams({});
+    normalizeInitialParams();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -368,10 +413,14 @@ export default function Chatbot() {
         )}
 
         {/* CTA now dynamically receives DNI number */}
-        {finalMessage && <CallToActiondq 
-        siteId="1723"
-        campaignId="325675"
-        finalMessage={finalMessage} />}
+        {finalMessage && (
+          <CallToActiondq
+            siteId={STATIC_DEFAULTS.mksite}
+            campaignId={STATIC_DEFAULTS.mkcampaign}
+            fallbackPhone={STATIC_DEFAULTS.phone}
+            finalMessage={finalMessage}
+          />
+        )}
 
         <div ref={messagesEndRef} />
       </div>
