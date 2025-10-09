@@ -1,17 +1,3 @@
-<?php
-// ---------- Safe defaults for PHP macros (prevents undefined-index notices) ----------
-$macros = $macros ?? [];
-$mkSite      = isset($macros['mksite']) ? $macros['mksite'] : '';
-$mkCampaign  = isset($macros['mkcampaign']) ? $macros['mkcampaign'] : '';
-$subid       = isset($macros['subid']) ? $macros['subid'] : '';
-$homeowner   = isset($macros['homeowner_answer']) ? $macros['homeowner_answer'] : '';
-$insured     = isset($macros['insured_answer']) ? $macros['insured_answer'] : '';
-$subid3      = isset($macros['subid3']) ? $macros['subid3'] : '';
-
-// If mksite comes as a numeric ID from Marketcall, we can pass it as a number.
-// Otherwise, pass as string via json_encode. We'll detect numeric safely:
-$mkSiteJs = is_numeric($mkSite) ? $mkSite : json_encode($mkSite, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-?>
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -20,74 +6,156 @@ $mkSiteJs = is_numeric($mkSite) ? $mkSite : json_encode($mkSite, JSON_UNESCAPED_
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Auto Relief Act</title>
 
-    <!-- Google Tag Manager -->
+    <!-- =========================
+         Google Tag Manager
+    ========================== -->
     <script>
-      (function(w, d, s, l, i) {
+      (function (w, d, s, l, i) {
         w[l] = w[l] || [];
-        w[l].push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+        w[l].push({ "gtm.start": new Date().getTime(), event: "gtm.js" });
         var f = d.getElementsByTagName(s)[0];
         var j = d.createElement(s);
-        var dl = l !== 'dataLayer' ? '&l=' + l : '';
+        var dl = l !== "dataLayer" ? "&l=" + l : "";
         j.async = true;
-        j.src = 'https://www.googletagmanager.com/gtm.js?id=' + i + dl;
+        j.src = "https://www.googletagmanager.com/gtm.js?id=" + i + dl;
         f.parentNode.insertBefore(j, f);
-      })(window, document, 'script', 'dataLayer', 'GTM-MZN2GDS9');
+      })(window, document, "script", "dataLayer", "GTM-MZN2GDS9");
     </script>
     <!-- End Google Tag Manager -->
 
-    <!-- Start of Marketcall Code -->
+    <!-- =========================
+         Marketcall (no PHP version)
+         - Pass values via URL params during dev:
+           ?mksite=12345
+           &mkcampaign=test-campaign
+           &subid=abc
+           &homeowner_answer=yes
+           &insured_answer=no
+           &subid3=extra
+    ========================== -->
     <script>
-      (function(w, d, s, o, f, js, fjs) {
-        w[o] = w[o] || function() { (w[o].q = w[o].q || []).push(arguments); };
+      // Helper: read URL param with fallback
+      function qp(key, def = "") {
+        try {
+          const url = new URL(window.location.href);
+          return url.searchParams.get(key) ?? def;
+        } catch {
+          return def;
+        }
+      }
+
+      // Gather "macros" from query params (or set defaults)
+      const MC_MACROS = {
+        mksite: qp("mksite", ""), // if numeric, we'll coerce below
+        mkcampaign: qp("mkcampaign", ""),
+        subid: qp("subid", ""),
+        homeowner_answer: qp("homeowner_answer", ""),
+        insured_answer: qp("insured_answer", ""),
+        subid3: qp("subid3", "")
+      };
+
+      // Coerce mksite to number if it looks numeric
+      const MC_SITE =
+        MC_MACROS.mksite && !isNaN(Number(MC_MACROS.mksite))
+          ? Number(MC_MACROS.mksite)
+          : MC_MACROS.mksite;
+
+      // Loader
+      (function (w, d, s, o, f, js, fjs) {
+        w[o] =
+          w[o] ||
+          function () {
+            (w[o].q = w[o].q || []).push(arguments);
+          };
         js = d.createElement(s);
         fjs = d.getElementsByTagName(s)[0];
         js.id = o;
         js.src = f;
         js.async = true;
         fjs.parentNode.insertBefore(js, fjs);
-      })(window, document, 'script', 'mcc', 'https://marketcall.com/js/mc-calltracking.js');
+      })(
+        window,
+        document,
+        "script",
+        "mcc",
+        "https://marketcall.com/js/mc-calltracking.js"
+      );
 
-      // Initialize with safe values
-      // If $mkSite is numeric, we used it as a number; if string, it's already JSON-encoded above.
-      mcc('init', {
-        site: <?php echo $mkSiteJs; ?>,
-        serviceBaseUrl: '//www.marketcall.com'
-      });
+      // Initialize once loader is present
+      // Using a small retry to avoid race conditions in fast dev reloads
+      (function initMarketcall(retries = 40) {
+        if (typeof window.mcc === "function") {
+          try {
+            mcc("init", {
+              site: MC_SITE, // number or string, both ok
+              serviceBaseUrl: "//www.marketcall.com"
+            });
 
-      mcc('requestTrackingNumber', {
-        campaign: <?php echo json_encode($mkCampaign, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>,
-        selector: [
-          { type: "dom", value: "a[href^='tel:']" }
-        ],
-        mask: "(xxx) xxx-xxxx",
-        subid:  <?php echo json_encode($subid, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>,
-        subid1: <?php echo json_encode($homeowner, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>,
-        subid2: <?php echo json_encode($insured, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>,
-        subid3: <?php echo json_encode($subid3, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>
-      });
+            mcc("requestTrackingNumber", {
+              campaign: MC_MACROS.mkcampaign,
+              selector: [{ type: "dom", value: "a[href^='tel:']" }],
+              mask: "(xxx) xxx-xxxx",
+              subid: MC_MACROS.subid,
+              subid1: MC_MACROS.homeowner_answer,
+              subid2: MC_MACROS.insured_answer,
+              subid3: MC_MACROS.subid3
+            });
+          } catch (e) {
+            console.warn("[Marketcall] init error:", e);
+          }
+          return;
+        }
+        if (retries > 0) {
+          setTimeout(function () {
+            initMarketcall(retries - 1);
+          }, 250);
+        } else {
+          console.warn("[Marketcall] loader not available.");
+        }
+      })();
     </script>
-    <!-- End Marketcall Code -->
+    <!-- End Marketcall -->
 
-    <!-- TikTok Pixel Code Start -->
+    <!-- =========================
+         TikTok Pixel
+         - Replace PIXEL_ID if needed
+    ========================== -->
     <script>
-      (function(w, d, t) {
+      (function (w, d, t) {
         w.TiktokAnalyticsObject = t;
-        var ttq = w[t] = w[t] || [];
+        var ttq = (w[t] = w[t] || []);
         ttq.methods = [
-          "page","track","identify","instances","debug","on","off","once",
-          "ready","alias","group","enableCookie","disableCookie","holdConsent",
-          "revokeConsent","grantConsent"
+          "page",
+          "track",
+          "identify",
+          "instances",
+          "debug",
+          "on",
+          "off",
+          "once",
+          "ready",
+          "alias",
+          "group",
+          "enableCookie",
+          "disableCookie",
+          "holdConsent",
+          "revokeConsent",
+          "grantConsent"
         ];
-        ttq.setAndDefer = function(obj, method) {
-          obj[method] = function() { obj.push([method].concat([].slice.call(arguments, 0))); };
+        ttq.setAndDefer = function (obj, method) {
+          obj[method] = function () {
+            obj.push([method].concat([].slice.call(arguments, 0)));
+          };
         };
-        for (var i = 0; i < ttq.methods.length; i++) ttq.setAndDefer(ttq, ttq.methods[i]);
-        ttq.instance = function(id) {
+        for (var i = 0; i < ttq.methods.length; i++)
+          ttq.setAndDefer(ttq, ttq.methods[i]);
+        ttq.instance = function (id) {
           var inst = ttq._i[id] || [];
-          for (var n = 0; n < ttq.methods.length; n++) ttq.setAndDefer(inst, ttq.methods[n]);
+          for (var n = 0; n < ttq.methods.length; n++)
+            ttq.setAndDefer(inst, ttq.methods[n]);
           return inst;
         };
-        ttq.load = function(id, opts) {
+        ttq.load = function (id, opts) {
           var src = "https://analytics.tiktok.com/i18n/pixel/events.js";
           ttq._i = ttq._i || {};
           ttq._i[id] = [];
@@ -103,11 +171,23 @@ $mkSiteJs = is_numeric($mkSite) ? $mkSite : json_encode($mkSite, JSON_UNESCAPED_
           var e = d.getElementsByTagName("script")[0];
           e.parentNode.insertBefore(s, e);
         };
-        ttq.load('D3J6N7BC77U2R2QSUHFG');
+
+        // allow override via ?tt_pixel=YOUR_ID (handy in staging)
+        var TT_PIXEL_ID =
+          (function () {
+            try {
+              const url = new URL(window.location.href);
+              return url.searchParams.get("tt_pixel") || "D3J6N7BC77U2R2QSUHFG";
+            } catch {
+              return "D3J6N7BC77U2R2QSUHFG";
+            }
+          })();
+
+        ttq.load(TT_PIXEL_ID);
         ttq.page();
-      })(window, document, 'ttq');
+      })(window, document, "ttq");
     </script>
-    <!-- TikTok Pixel Code End -->
+    <!-- End TikTok Pixel -->
   </head>
 
   <body>
@@ -115,13 +195,17 @@ $mkSiteJs = is_numeric($mkSite) ? $mkSite : json_encode($mkSite, JSON_UNESCAPED_
     <noscript>
       <iframe
         src="https://www.googletagmanager.com/ns.html?id=GTM-MZN2GDS9"
-        height="0" width="0" style="display:none;visibility:hidden">
-      </iframe>
+        height="0"
+        width="0"
+        style="display:none;visibility:hidden"
+      ></iframe>
     </noscript>
     <!-- End Google Tag Manager (noscript) -->
 
+    <!-- React root -->
     <div id="root"></div>
-    <!-- Vite entry (ensure /src/main.jsx exists and mounts to #root) -->
+
+    <!-- Vite entry: ensure /src/main.jsx mounts React to #root -->
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
