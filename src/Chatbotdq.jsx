@@ -1,11 +1,15 @@
 // src/Chatbot.jsx
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { motion } from "framer-motion";
 import agent from "../src/assets/pic.png";
 import tick from "../src/assets/tick2.png";
 import deliver from "../src/assets/delivered.svg";
 import { EllipsisVertical, Paperclip, Phone, SendHorizontalIcon } from "lucide-react";
 import CallToActiondq from "./components/CallToActiondq";
+
+// --- STATICS (requested) — these MUST be visible in the URL ---
+const PAGE_SITE_ID = "1723";
+const PAGE_CAMPAIGN_ID = "325675";
 
 // --- constants: match the original page's params exactly ---
 const PERSISTED_KEYS = [
@@ -30,13 +34,6 @@ const PERSISTED_KEYS = [
 // these are driven by the two questions
 const QUESTION_KEYS = ["insurance_carrier", "insured", "homeowner", "subid1", "subid2", "subid3"];
 const ALL_KEYS = [...PERSISTED_KEYS, ...QUESTION_KEYS];
-
-// ---- STATIC DEFAULTS (no env) ----
-const STATIC_DEFAULTS = {
-  mksite: "1723",
-  mkcampaign: "325675",
-  phone: "+18333668513", // raw can be +1XXXXXXXXXX or 10/11 digits
-};
 
 export default function Chatbot() {
   const [messages, setMessages] = useState([]);
@@ -72,13 +69,27 @@ export default function Chatbot() {
     return merged;
   };
 
+  // Ensure mksite/mkcampaign exist in URL (requested)
+  const ensureSiteCampaignInSearchParams = (sp) => {
+    const site = sp.get("mksite");
+    const camp = sp.get("mkcampaign");
+    if (!site) sp.set("mksite", PAGE_SITE_ID);
+    if (!camp) sp.set("mkcampaign", PAGE_CAMPAIGN_ID);
+  };
+
   const replaceQueryParams = (updates) => {
     if (typeof window === "undefined") return;
 
     const merged = buildMergedParams(updates);
     const url = new URL(window.location.href);
+
+    // Write ALL_KEYS
     const sp = new URLSearchParams();
     ALL_KEYS.forEach((k) => sp.set(k, merged[k] ?? ""));
+
+    // ✅ Always ensure mksite/mkcampaign are present (do not overwrite if already set)
+    ensureSiteCampaignInSearchParams(sp);
+
     url.search = `?${sp.toString()}`;
     window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
 
@@ -90,51 +101,21 @@ export default function Chatbot() {
     setBaseParams((prev) => ({ ...prev, ...updates }));
   };
 
-  // Normalize “blank page URL” by filling in STATIC_DEFAULTS for key params
-  const normalizeInitialParams = () => {
-    if (typeof window === "undefined") return;
-
-    const url = new URL(window.location.href);
-    const sp = new URLSearchParams(url.search);
-
-    const updates = {};
-    // Ensure every key exists
-    ALL_KEYS.forEach((k) => {
-      if (!sp.has(k)) updates[k] = ""; // will be added as empty by default
-    });
-
-    // If specific keys are empty, fill with our STATIC_DEFAULTS
-    const mkSiteVal = sp.get("mksite");
-    const mkCampVal = sp.get("mkcampaign");
-    const phoneVal = sp.get("phone");
-
-    if (!mkSiteVal) updates["mksite"] = STATIC_DEFAULTS.mksite;
-    if (!mkCampVal) updates["mkcampaign"] = STATIC_DEFAULTS.mkcampaign;
-    if (!phoneVal) updates["phone"] = STATIC_DEFAULTS.phone;
-
-    // Also ensure subid1/2/3 reflect current answers if missing
-    if (!sp.get("subid1") && homeownerAnswer) updates["subid1"] = homeownerAnswer;
-    if (!sp.get("subid2") && insuredAnswer) updates["subid2"] = insuredAnswer;
-    if (!sp.get("subid3") && carrierAnswer) updates["subid3"] = carrierAnswer;
-
-    if (Object.keys(updates).length > 0) {
-      replaceQueryParams(updates);
-    } else {
-      // Even if nothing to update, ensure all keys are present
-      const blankAdds = {};
-      ALL_KEYS.forEach((k) => {
-        if (!sp.has(k)) blankAdds[k] = "";
-      });
-      if (Object.keys(blankAdds).length > 0) replaceQueryParams(blankAdds);
-    }
-  };
-
   const getFormattedTime = (timeString) =>
     timeString.split(" ")[0].split(":").slice(0, 2).join(":");
 
+  /**
+   * Adds bot messages with delays and returns total duration (ms)
+   * so we can chain actions precisely.
+   */
   const addMessagesWithDelay = (botResponses) => {
-    let delay = 0;
+    if (!botResponses || botResponses.length === 0) return 0;
+
     setIsTyping(true);
+    let delay = 0;
+    const per = 800;
+    const total = botResponses.length * per;
+
     botResponses.forEach((response, index) => {
       setTimeout(() => {
         setMessages((prev) => [
@@ -150,8 +131,10 @@ export default function Chatbot() {
           if (response.options) setCurrentOptions(response.options);
           if (response.input) setShowInput(true);
         }
-      }, (delay += 800));
+      }, (delay += per));
     });
+
+    return total + 200; // tiny buffer
   };
 
   // --------------- initial openers ---------------
@@ -172,9 +155,32 @@ export default function Chatbot() {
     addMessagesWithDelay(initialMessages);
   }, []);
 
-  // normalize URL once so all keys exist from the start (and fill static defaults)
+  // normalize URL once so all keys exist from the start + ensure site/campaign in URL
   useEffect(() => {
-    normalizeInitialParams();
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const sp = new URLSearchParams(url.search);
+
+    // write blanks for missing keys so ALL_KEYS always exist
+    ALL_KEYS.forEach((k) => {
+      if (!sp.has(k)) sp.set(k, "");
+    });
+
+    // ✅ ensure mksite/mkcampaign are present in URL (requested)
+    ensureSiteCampaignInSearchParams(sp);
+
+    // also seed subid1/2/3 if we already have answers (rare on first load)
+    if (!sp.get("subid1") && homeownerAnswer) sp.set("subid1", homeownerAnswer);
+    if (!sp.get("subid2") && insuredAnswer) sp.set("subid2", insuredAnswer);
+    if (!sp.get("subid3") && carrierAnswer) sp.set("subid3", carrierAnswer);
+
+    url.search = `?${sp.toString()}`;
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+
+    // sync local baseParams with what we enforced
+    const obj = {};
+    ALL_KEYS.forEach((k) => (obj[k] = sp.get(k) ?? ""));
+    setBaseParams(obj);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -214,7 +220,7 @@ export default function Chatbot() {
   };
 
   const finishAndCongratulate = () => {
-    addMessagesWithDelay([
+    const total = addMessagesWithDelay([
       { text: "🎉 Fantastic news!", sender: "bot" },
       {
         text:
@@ -222,7 +228,7 @@ export default function Chatbot() {
         sender: "bot",
       },
     ]);
-    setTimeout(() => setFinalMessage(true), 1200);
+    setTimeout(() => setFinalMessage(true), total);
   };
 
   // ---------- push to query params (questions only) ----------
@@ -292,20 +298,26 @@ export default function Chatbot() {
     ]);
   };
 
+  // memoized bg style
+  const backgroundStyle = useMemo(
+    () => ({
+      backgroundImage:
+        "url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png')",
+    }),
+    []
+  );
+
   return (
     <div
       className="w-full h-screen flex flex-col bg-cover bg-center"
-      style={{
-        backgroundImage:
-          "url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png')",
-      }}
+      style={backgroundStyle}
     >
       <div className="bg-[#005e54] text-white p-4 flex items-center gap-2 shadow-md sticky top-0 right-0 left-0 z-10 h-16">
         <img src={agent} alt="Agent" className="w-10 h-10 rounded-full" />
         <div className="flex items-center justify-between w-full">
           <div>
             <div className="flex items-center gap-3">
-              <p className="font-bold text-sm">Auto Relief Act</p>
+              <p className="font-bold text-sm">Auto Rate Cut Helpline</p>
               <img src={tick} className="w-4 h-4" style={{ marginLeft: "-6px" }} alt="" />
             </div>
             <p className="text-sm">online</p>
@@ -412,12 +424,13 @@ export default function Chatbot() {
           </div>
         )}
 
-        {/* CTA now dynamically receives DNIs number */}
+        {/* CTA now dynamically receives DNI number.
+            NOTE: CallToActiondq already reads mksite/mkcampaign from URL,
+            but we pass them too for clarity. */}
         {finalMessage && (
           <CallToActiondq
-            siteId={STATIC_DEFAULTS.mksite}
-            campaignId={STATIC_DEFAULTS.mkcampaign}
-            fallbackPhone={STATIC_DEFAULTS.phone}
+            siteId={PAGE_SITE_ID}
+            campaignId={PAGE_CAMPAIGN_ID}
             finalMessage={finalMessage}
           />
         )}

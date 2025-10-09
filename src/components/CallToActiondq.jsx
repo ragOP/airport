@@ -3,38 +3,37 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useMarketcallDNI } from "../hooks/useMarketcallDNI";
 
-// ---- STATICS (no env) ----
-const DEFAULT_FALLBACK = "+18333668513";
-const DEFAULT_SITE = "1723";
-const DEFAULT_CAMPAIGN = "325675";
+// ---- NO ENV — STATIC DEFAULTS ONLY ----
+const DEFAULT_FALLBACK = "+18333668513"; // static fallback number
 
+// small helpers
 const qp = (k, d = "") =>
   typeof window === "undefined" ? d : new URLSearchParams(window.location.search).get(k) ?? d;
 
 const digitsOnly = (p) => (p || "").replace(/\D/g, "");
 const formatUS = (d) => {
-  if (d.length === 11 && d.startsWith("1")) return `(${d.slice(1,4)}) ${d.slice(4,7)}-${d.slice(7,11)}`;
-  if (d.length === 10) return `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6,10)}`;
+  if (d.length === 11 && d.startsWith("1")) return `(${d.slice(1, 4)}) ${d.slice(4, 7)}-${d.slice(7, 11)}`;
+  if (d.length === 10) return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 10)}`;
   return d;
 };
 
-export default function CallToActiondq({
+const CallToActiondq = ({
   finalMessage,
-  siteId = DEFAULT_SITE,
-  campaignId = DEFAULT_CAMPAIGN,
+  siteId = "1723",        // static default (can be overridden by prop)
+  campaignId = "325675",  // static default (can be overridden by prop)
   fallbackPhone = DEFAULT_FALLBACK,
-}) {
-  const [time, setTime] = useState(180);
+}) => {
+  const [time, setTime] = useState(180); // 3:00 countdown
 
-  // derive initial phone (so your button isn't blank)
-  const paramPhone  = useMemo(() => qp("phone", fallbackPhone), [fallbackPhone]);
-  const baseDigits  = useMemo(() => digitsOnly(paramPhone), [paramPhone]);
+  // derive base phone from URL ?phone= or static fallback
+  const paramPhone = useMemo(() => qp("phone", fallbackPhone), [fallbackPhone]);
+  const baseDigits = useMemo(() => digitsOnly(paramPhone), [paramPhone]);
   const baseDisplay = useMemo(() => formatUS(baseDigits), [baseDigits]);
 
   const anchorId = "ctaTel";
   const anchorSelector = `#${anchorId}`;
 
-  // Initialize robust DNI
+  // Initialize DNI and keep the visible label mirrored with tel: changes
   useMarketcallDNI({
     selector: anchorSelector,
     fallbackPhone: paramPhone,
@@ -44,17 +43,19 @@ export default function CallToActiondq({
     serviceBaseUrl: "//www.marketcall.com",
   });
 
-  // Ensure initial visible label is set
+  // Set the initial on-screen number text
   const numberRef = useRef(null);
   useEffect(() => {
     if (numberRef.current) numberRef.current.textContent = baseDisplay || paramPhone;
   }, [baseDisplay, paramPhone]);
 
-  // countdown
+  // Start countdown when the final message appears; run once
   useEffect(() => {
     if (!finalMessage) return;
-    setTime(180);
-    const t = setInterval(() => setTime((s) => (s > 0 ? s - 1 : 0)), 1000);
+    setTime(180); // reset to full 3:00 whenever finalMessage is toggled on
+    const t = setInterval(() => {
+      setTime((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
     return () => clearInterval(t);
   }, [finalMessage]);
 
@@ -113,4 +114,6 @@ export default function CallToActiondq({
       </motion.p>
     </motion.div>
   );
-}
+};
+
+export default CallToActiondq;
