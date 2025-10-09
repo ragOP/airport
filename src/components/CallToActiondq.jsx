@@ -97,9 +97,10 @@ export default function CallToActiondq({
         style={{ height: "120%", fontSize: "140%" }}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.96 }}
-      >
+      >  
+        CALL{" "}
         <span ref={spanRef} className="dni-number" data-phone-text>
-          {visibleNumber}
+         {visibleNumber}
         </span>
       </motion.a>
 
