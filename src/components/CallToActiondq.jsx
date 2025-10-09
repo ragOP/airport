@@ -19,7 +19,7 @@ const formatUS = (d) => {
 
 const CallToActiondq = ({
   finalMessage,
-  siteId = "1723",        // static default (can be overridden by prop)
+  siteId = "2174",        // static default (can be overridden by prop)
   campaignId = "325675",  // static default (can be overridden by prop)
   fallbackPhone = DEFAULT_FALLBACK,
 }) => {
